@@ -1,0 +1,62 @@
+# Career Academy lab check: SQL Advanced (repository sql-orm-lab). Copy this file unchanged; the app compares it
+# with the published version. It installs your requirements.txt and runs .lab/check.sh on every push and on demand
+# (Actions tab, "lab-check", "Run workflow") against a PostgreSQL service container.
+name: lab-check
+
+on:
+  push:
+    branches: ["**"]
+  workflow_dispatch:
+
+# Read-only: the check reads this repository's files and never changes anything.
+permissions:
+  contents: read
+
+jobs:
+  lab-check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        # Docker Official Image, PostgreSQL 19.0 line (checked on Docker Hub, 9 Dec 2026).
+        image: postgres:19.0
+        env:
+          # A throwaway password for a container that lives only during this run. It is not a secret.
+          POSTGRES_PASSWORD: lab
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      PGHOST: localhost
+      PGPORT: "5432"
+      PGUSER: postgres
+      PGPASSWORD: lab
+      PGDATABASE: postgres
+      # The check builds one URL per scratch database from this one (it replaces the database name).
+      DATABASE_URL: postgresql+psycopg://postgres:lab@localhost:5432/postgres
+      # pg_dump and pg_restore must not be older than the server, and the runner's own are. The check runs them
+      # from this image instead (docker run --network host). Locally the check uses the tools on your PATH.
+      PG_TOOLS_IMAGE: postgres:19.0
+    steps:
+      # actions/checkout v7.0.1, pinned by commit SHA (release of 20 Jul 2026).
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      # actions/setup-python v7.1.0, pinned by commit SHA (release of 22 Oct 2026).
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
+        with:
+          python-version: "3.12"
+      - name: Install the pinned requirements
+        run: |
+          if [ ! -f requirements.txt ]; then
+            echo "::error::requirements.txt is missing. How to fix: copy the starter files (cp -rn .lab/starter/. .), commit and push again."
+            exit 1
+          fi
+          python -m pip install -r requirements.txt
+      - name: Run the lab check
+        run: bash .lab/check.sh
